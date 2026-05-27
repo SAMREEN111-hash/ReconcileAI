@@ -1,19 +1,19 @@
 # ReconcileAI — Intelligent Financial Reconciliation Agent
 
-> An AI-powered autonomous agent that reconciles BANK vs ERP transactions using tool-calling, rule-based matching, and audit-ready reporting — built for enterprise fintech environments.
+An AI-powered autonomous agent that reconciles BANK vs ERP transactions using agentic tool-calling, rule-based matching, and audit-ready reporting — built for enterprise fintech environments.
 
 ---
 
 ## What It Does
 
-ReconcileAI is a full-stack AI agent application purpose-built for the **financial reconciliation** domain — the core problem that fintech platforms like RhythmFlows solve at scale.
+ReconcileAI is a full-stack AI agent application purpose-built for the financial reconciliation domain — the core problem that fintech platforms like RhythmFlows solve at scale.
 
 The AI agent autonomously:
-1. **Fetches** unmatched transactions from BANK and ERP sources
-2. **Analyzes** each pair using financial matching rules (amount tolerance, date range, counterparty similarity)
-3. **Matches** records with confidence scoring (MATCHED / PARTIAL)
-4. **Flags exceptions** with severity ratings for human review
-5. **Generates** a structured, audit-ready reconciliation report
+- Fetches unmatched transactions from BANK and ERP sources
+- Analyzes each pair using financial matching rules (amount tolerance, date range, counterparty similarity)
+- Matches records with confidence scoring (MATCHED / PARTIAL)
+- Flags exceptions with severity ratings for human review
+- Generates a structured, audit-ready reconciliation report
 
 ---
 
@@ -36,7 +36,7 @@ The AI agent autonomously:
 │  │  Tool 3: flag_exception (w/ severity)    │  │
 │  │  Tool 4: generate_reconciliation_report  │  │
 │  │                                          │  │
-│  │  Model: Claude claude-sonnet-4-20250514 (Anthropic) │  │
+│  │  Model: Mistral 7B via OpenRouter (free) │  │
 │  │  Pattern: Agentic tool-calling loop      │  │
 │  └──────────────────────────────────────────┘  │
 │                                                 │
@@ -45,7 +45,7 @@ The AI agent autonomously:
 └──────────────────┬──────────────────────────────┘
                    │ SQLAlchemy Async ORM
 ┌──────────────────▼──────────────────────────────┐
-│         PostgreSQL / SQLite Database             │
+│              SQLite (dev) / PostgreSQL (prod)    │
 │  Tables: transactions · reconciliation_jobs      │
 │          audit_logs                              │
 └─────────────────────────────────────────────────┘
@@ -59,10 +59,10 @@ The AI agent autonomously:
 |-------|-----------|
 | Frontend | React 18, Vite, Recharts |
 | Backend | Python 3.11+, FastAPI, Uvicorn |
-| AI Agent | Anthropic Claude claude-sonnet-4-20250514, Tool-calling (Agentic Loop) |
+| AI Agent | OpenRouter API (Mistral 7B Instruct), Agentic Tool-calling Loop |
+| HTTP Client | httpx (no heavy SDK dependency) |
 | ORM | SQLAlchemy (async) |
 | Database | SQLite (dev) / PostgreSQL (prod) |
-| Migration | Alembic-ready schema |
 
 ---
 
@@ -83,19 +83,23 @@ This project directly targets the reconciliation and payment systems domain:
 
 ## Running Locally
 
-### Backend
+### 1. Get a free OpenRouter API key
+- Go to [openrouter.ai](https://openrouter.ai) → Sign up → Keys → Create Key
+- No credit card required
+
+### 2. Backend
 
 ```bash
 cd backend
 pip install -r requirements.txt
 
-# Set your Anthropic API key
-export ANTHROPIC_API_KEY=your_key_here
+# Create .env file
+echo "OPENROUTER_API_KEY=sk-or-your-key-here" > .env
 
 uvicorn main:app --reload --port 8000
 ```
 
-### Frontend
+### 3. Frontend
 
 ```bash
 cd frontend
@@ -104,12 +108,14 @@ npm run dev
 # Opens at http://localhost:5173
 ```
 
-### Usage Flow
+---
 
-1. Open Dashboard → click **"Seed 20 Transactions"** (generates realistic BANK + ERP data)
-2. Click **"Run AI Agent"** or go to AI Agent page
+## Usage Flow
+
+1. Open Dashboard → click **"Seed 20 Transactions"** (generates realistic BANK + ERP data with Indian company names and INR amounts)
+2. Click **"Run AI Agent"** or navigate to the AI Agent page
 3. Watch the agent's tool-calling trace in real time
-4. See matched/partial/exception breakdown + audit report
+4. See matched / partial / exception breakdown + full audit report
 5. Explore Transactions and Audit Log pages
 
 ---
@@ -122,44 +128,48 @@ GET  /api/transactions/            — List transactions (filter by source/statu
 GET  /api/transactions/stats       — Aggregated statistics
 
 POST /api/agent/run                — Trigger the AI reconciliation agent
-GET  /api/agent/steps/{job_id}     — Get job details
+GET  /api/agent/steps/{job_id}     — Get job details and tool-call trace
 
 GET  /api/reconciliation/jobs      — All reconciliation job history
-GET  /api/reconciliation/audit     — Audit log
+GET  /api/reconciliation/audit     — Immutable audit log
 ```
 
 ---
 
 ## AI Agent Design
 
-The agent uses a **multi-turn agentic loop** — it decides which tools to call and in what order:
+The agent uses a multi-turn agentic loop — it decides which tools to call and in what order, without being told the sequence:
 
 ```python
 # Simplified agent loop
 while not done:
-    response = claude.messages.create(
-        model="claude-sonnet-4-20250514",
-        tools=RECONCILIATION_TOOLS,
-        messages=conversation_history
+    response = httpx.post(
+        "https://openrouter.ai/api/v1/chat/completions",
+        json={
+            "model": "mistralai/mistral-7b-instruct:free",
+            "tools": RECONCILIATION_TOOLS,
+            "messages": conversation_history
+        }
     )
-    
-    if response.stop_reason == "tool_use":
-        results = execute_tools(response.tool_calls)
+
+    if response["choices"][0]["finish_reason"] == "tool_calls":
+        results = execute_tools(response["tool_calls"])
         conversation_history.append(results)
     else:
-        break  # Agent finished
+        break  # Agent finished autonomously
 ```
 
-This is the same pattern used in production AI systems for autonomous task completion.
+This is the same agentic pattern used in production AI systems for autonomous task completion.
 
 ---
 
 ## Project Structure
 
 ```
-reconcile-agent/
+ReconcileAI/
 ├── backend/
-│   ├── main.py                    # FastAPI app entry
+│   ├── main.py                    # FastAPI app entry point
+│   ├── requirements.txt
 │   ├── agents/
 │   │   └── reconcile_agent.py     # AI agent + tool definitions
 │   ├── routers/
@@ -168,18 +178,18 @@ reconcile-agent/
 │   │   └── agent.py
 │   ├── db/
 │   │   └── database.py            # SQLAlchemy models
-│   ├── services/
-│   │   └── seed_service.py        # Demo data generator
-│   └── requirements.txt
+│   └── services/
+│       └── seed_service.py        # Demo data generator
 └── frontend/
     ├── src/
     │   ├── App.jsx
-    │   ├── pages/
-    │   │   ├── Dashboard.jsx
-    │   │   ├── AgentRun.jsx
-    │   │   ├── Transactions.jsx
-    │   │   └── AuditLog.jsx
-    │   └── index.css
+    │   ├── index.css
+    │   └── pages/
+    │       ├── Dashboard.jsx
+    │       ├── AgentRun.jsx
+    │       ├── Transactions.jsx
+    │       └── AuditLog.jsx
+    ├── index.html
     └── vite.config.js
 ```
 
@@ -189,7 +199,6 @@ reconcile-agent/
 
 **Samreen Shaikh**  
 GitHub: [SAMREEN111-hash](https://github.com/SAMREEN111-hash)  
-Related: [AegisFlow AI](https://github.com/SAMREEN111-hash/AegisFlow-AI) — Enterprise Spring Boot reconciliation backend
 
 ---
 
